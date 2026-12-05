@@ -14,5 +14,6 @@ void setDateTime(int hour, int min, int sec, int mday, int mon, int year, int wd
 void setEpochTime(int epoch);
 int getEpochTime();
 String getDateTime();
+uint32_t readEventLogClock(char (&timestamp)[20]);
 
 #endif

@@ -15,7 +15,9 @@ FlowMeter::FlowMeter(unsigned int pin, FlowSensorProperties prop, void (*callbac
     pinMode(this->_pin, INPUT_PULLUP);                                      //!< initialize interrupt pin as input with pullup
 
     if (this->_interruptCallback != NULL) {                                 //!< if ISR callback has been provided, attach it
-        attachInterrupt(this->_pin, this->_interruptCallback, this->_interruptMode);
+        // Use the core's interrupt mode type while keeping the existing constructor API.
+        attachInterrupt(this->_pin, this->_interruptCallback,
+                        static_cast<decltype(RISING)>(this->_interruptMode));
     }
 
     this->reset();                                                          //!< ignore pulses generated during initialisation
