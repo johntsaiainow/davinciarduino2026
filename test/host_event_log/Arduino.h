@@ -10,3 +10,5 @@ public:
     bool startsWith(const char *prefix) const { return find(prefix) == 0; }
 };
 uint32_t millis();
+inline void noInterrupts() {}
+inline void interrupts() {}

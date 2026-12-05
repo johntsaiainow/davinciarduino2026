@@ -12,6 +12,7 @@ namespace {
 
 constexpr uint32_t SectorSize = 512;
 constexpr uint32_t SectorCount = LogFlash::VolumeSize / SectorSize;
+static_assert(SectorCount == EventLog::UsbSectorCount, "USB capacity must match log volume");
 constexpr size_t MaxDirtyBlocks = 6;
 constexpr size_t BatchSize = 512;
 constexpr size_t MaxBatches = 4;
@@ -27,6 +28,10 @@ size_t dirtyCount = 0;
 size_t committing = 0;
 bool writing = false;
 bool diskReady = false;
+// Byte-sized state shared with the USB interrupt. Only service() grants access.
+enum class UsbAccess : uint8_t { Firmware, Requested, Host, Ejected };
+volatile UsbAccess usbAccess = UsbAccess::Firmware;
+volatile bool mediaPresent = false;
 
 struct Batch {
     uint32_t date;
@@ -79,6 +84,7 @@ void disable()
 {
     EventLogFiles::unmount();
     diskReady = false;
+    mediaPresent = false;
     dirtyCount = 0;
     queued = 0;
 }
@@ -168,19 +174,58 @@ void begin()
         return;
     }
     updateClock(millis());
+    mediaPresent = true;
+}
+
+bool usbReady()
+{
+    if (!mediaPresent) {
+        return false;
+    }
+    if (usbAccess == UsbAccess::Firmware) {
+        usbAccess = UsbAccess::Requested;
+    }
+    return usbAccess == UsbAccess::Host;
+}
+
+bool usbRead(uint32_t sector, uint16_t count, uint8_t *buffer)
+{
+    if (!buffer || usbAccess != UsbAccess::Host || !mediaPresent ||
+        sector >= SectorCount || count == 0 || count > SectorCount - sector) {
+        return false;
+    }
+    return readFlash(sector * SectorSize, buffer, count * SectorSize);
+}
+
+void usbEject()
+{
+    usbAccess = UsbAccess::Ejected;
+}
+
+void usbLoad()
+{
+    if (usbAccess == UsbAccess::Ejected) {
+        usbAccess = UsbAccess::Requested;
+    }
 }
 
 void enqueue(const String &message)
 {
-    if (!diskReady || !logDate) {
+    enqueue(message.c_str());
+}
+
+void enqueue(const char *message)
+{
+    if (!diskReady || !logDate || !message) {
         return;
     }
     const uint32_t now = millis();
-    const bool loopSample = message.startsWith("Loop: systemMode: ");
+    constexpr char LoopPrefix[] = "Loop: systemMode: ";
+    const bool loopSample = strncmp(message, LoopPrefix, sizeof LoopPrefix - 1) == 0;
     if (loopSample && haveLoopSample && now - lastLoopSample < 60000) {
         return;
     }
-    const size_t length = min(static_cast<size_t>(message.length()), BatchSize - 21);
+    const size_t length = strnlen(message, BatchSize - 21);
     const size_t lineSize = 21 + length;
     Batch *batch = queued ? &batches[(first + queued - 1) % MaxBatches] : nullptr;
     if (!batch || batch->date != logDate || batch->size + lineSize > BatchSize) {
@@ -218,6 +263,9 @@ void service(bool idle)
     if (now - clockCheckedAt >= 1000) {
         updateClock(now);
     }
+    if (usbAccess == UsbAccess::Host) {
+        return;
+    }
 
     if (writing) {
         const auto state = LogFlash::poll();
@@ -231,8 +279,17 @@ void service(bool idle)
         writing = false;
         if (++committing == dirtyCount) {
             dirtyCount = 0;
-            return;
         }
+    }
+    if (dirtyCount == 0 && usbAccess == UsbAccess::Requested) {
+        // Check and publish under the same interrupt mask so an eject can never
+        // be overwritten by a grant made on the previous request.
+        noInterrupts();
+        if (usbAccess == UsbAccess::Requested) {
+            usbAccess = UsbAccess::Host;
+        }
+        interrupts();
+        return;
     }
     if (!idle) {
         return;

@@ -63,7 +63,7 @@ The proposed validation uses an external power meter for actual kWh while a shad
 
 ## FAT12 storage and machine logs
 
-The controller also saves event lines to daily `YYYYMMDD.LOG` files when the W25Q64 contains a provisioned `DAVINCILOG` FAT12 volume. Serial output continues during disk logging. This build exposes USB CDC. USB Mass Storage and formatting from `monitor.py` remain pending. See [storage and machine logs](docs/storage-and-logs.md) for provisioning, retention, and the log format.
+The controller also saves event lines to daily `YYYYMMDD.LOG` files when the W25Q64 contains a provisioned `DAVINCILOG` FAT12 volume. USB exposes CDC and a read-only Mass Storage interface. Disk logging pauses while the host owns the volume and resumes on eject. See [storage and machine logs](docs/storage-and-logs.md) for provisioning, retrieval, retention, and the log format.
 
 ## Service tools and IoT integration
 
@@ -97,7 +97,7 @@ The monitor waits about five seconds after opening the port. Enter a menu number
 
 **Menu discrepancy.** In this revision, the displayed temperature labels for **6–10** are shifted. The actual actions for **6**, **7**, **8**, **9**, and **10** are restart, read temperatures, read temperature settings, set chiller limits, and set hot-tank limits, respectively. The hot-tank preset handler is unreachable because both preset handlers use **11**. The active **11** handler opens the chiller presets.
 
-**FAT12 access.** Use an external SPI programmer to copy the FAT12 image with this build. See the provisioning and retrieval details in [storage and machine logs](docs/storage-and-logs.md).
+**FAT12 access.** Copy files from the USB drive and use the operating system's eject action before unplugging. Provision a blank test chip with an external SPI programmer. See [storage and machine logs](docs/storage-and-logs.md).
 
 ### `gui.py` (desktop GUI)
 

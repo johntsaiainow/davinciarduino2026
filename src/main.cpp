@@ -10,6 +10,7 @@ void handleBlackTeaCommand(String arg);
 void handleCupNoodleCommand(String arg);
 void processHotPreset();
 void handleEnableHotWaterSafetyCommand(String arg);
+void logOperatingConditions();
 
 
 //HardwareSerial Serial2(PA3, PA2);
@@ -199,6 +200,7 @@ void loop()
   safetyModeCheck();
   checkLastHotWaterDispenseDateTime();
   updateFlowRate();
+  logOperatingConditions();
   EventLog::service(!isDispensing);
 
   // EEPROM.get(lastFilterResetTimeAddress, lastFilterResetTime);
@@ -1349,6 +1351,16 @@ void sendStopDispenseStats(WaterType waterType)
 
   dispenseStopTime = millis();
 
+  if (waterType != none)
+  {
+    char record[96];
+    const unsigned long volume = totalDispenseVolumeSinceStart >= currentVolume
+                                    ? totalDispenseVolumeSinceStart - currentVolume : 0;
+    snprintf(record, sizeof record, "DISPENSE_STOP,%u,%lu,%lu",
+             static_cast<unsigned>(waterType), millis() - currentDispenseStartTime, volume);
+    EventLog::enqueue(record);
+  }
+
   json.clear();
   switch (waterType)
   {
@@ -2281,6 +2293,8 @@ void stopAutofill(WaterType waterType, unsigned long stopVolume)
 void turnOnMainValve(bool isEnabled)
 {
   sendLogMessage("turnOnMainValve called with isEnabled: " + String(isEnabled));
+  const bool startingDispense = isEnabled && !isDispensing &&
+                                waterType != none && systemMode != chillerBucketRefill;
   isDispensing = isEnabled;
   dispenseStartTime = currentTime;
   sr.set(MAIN_V, isEnabled);
@@ -2290,6 +2304,13 @@ void turnOnMainValve(bool isEnabled)
   if (isDispensing)
   {
     currentDispenseStartTime = millis();
+  }
+  if (startingDispense)
+  {
+    char record[40];
+    snprintf(record, sizeof record, "DISPENSE_START,%u,%u",
+             static_cast<unsigned>(waterType), static_cast<unsigned>(systemMode));
+    EventLog::enqueue(record);
   }
   sendLogMessage("isDispensing set to: " + String(isDispensing));
 }
@@ -2652,6 +2673,29 @@ void sendLogMessage(String msg)
     Serial2.println(msg);
   }
   EventLog::enqueue(msg);
+}
+
+void logOperatingConditions()
+{
+  static int lastMode = -1;
+  static unsigned long lastSample = 0;
+  const unsigned long now = millis();
+  char record[96];
+  if (lastMode != systemMode)
+  {
+    snprintf(record, sizeof record, "MODE,%u", static_cast<unsigned>(systemMode));
+    EventLog::enqueue(record);
+  }
+  if (lastMode < 0 || now - lastSample >= 60000)
+  {
+    snprintf(record, sizeof record, "SAMPLE,%u,%u,%d,%d,%d",
+             static_cast<unsigned>(systemMode), static_cast<unsigned>(isDispensing),
+             static_cast<int>(ntc.cold_ntc * 10), static_cast<int>(ntc.hot_ntc * 10),
+             static_cast<int>(ntc.ntc3 * 10));
+    EventLog::enqueue(record);
+    lastSample = now;
+  }
+  lastMode = systemMode;
 }
 
 void stopAndSaveCalibration()
