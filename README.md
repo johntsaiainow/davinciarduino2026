@@ -24,7 +24,7 @@ Install PlatformIO before building. PlatformIO resolves the dependencies declare
 | Protection and service | Water-level and flow checks, dispense timeouts, hot-water safety, filter-life tracking, and status reporting. |
 | Clock and schedules | RTC, time-zone offset, daylight saving, business schedule, and sleep settings. |
 
-[src/main.cpp](src/main.cpp) coordinates machine state and serial commands. The control modules in [src/](src/) implement dispensing, valves, temperature sensing, thermal control, and filter status. The Energy Agent lives in [src/EnergyAgent.cpp](src/EnergyAgent.cpp), and [src/UsbFlashDrive.cpp](src/UsbFlashDrive.cpp) implements external flash and USB Mass Storage support.
+[src/main.cpp](src/main.cpp) coordinates machine state and serial commands. The control modules in [src/](src/) implement dispensing, valves, temperature sensing, thermal control, and filter status. [src/EventLog.cpp](src/EventLog.cpp) connects event logging to the W25Q64 driver.
 
 ## Serial communication
 
@@ -63,11 +63,7 @@ The proposed validation uses an external power meter for actual kWh while a shad
 
 ## FAT12 storage and machine logs
 
-The controller exposes the filesystem area of its W25Q64 flash over USB Mass Storage. A USB host can mount the FAT12 volume and copy historical log files if they are present. The Energy Agent model uses a separate reserved flash area outside the mounted volume.
-
-In this revision, the firmware's event logger sends timestamped lines to USB serial and `Serial2`. Automatic event-log writes to FAT12 and a serial command to pull historical files are pending. For immediate logging, capture the live stream with the terminal monitor or an IoT module. To retrieve files already on the volume, use a USB host to mount and copy them.
-
-`monitor.py` option **36** formats the external flash filesystem as FAT12. Formatting erases files on the volume.
+The controller also saves event lines to daily `YYYYMMDD.LOG` files when the W25Q64 contains a provisioned `DAVINCILOG` FAT12 volume. Serial output continues during disk logging. This build exposes USB CDC. USB Mass Storage and formatting from `monitor.py` remain pending. See [storage and machine logs](docs/storage-and-logs.md) for provisioning, retention, and the log format.
 
 ## Service tools and IoT integration
 
@@ -91,7 +87,7 @@ python3 monitor.py --port /dev/ttyUSB0 --baud 115200
 | **19–26** | Set or inspect the clock, time zone, and daylight saving, or manage sleep and hot-water safety. |
 | **28–31** | Toggle business mode, edit its schedule, read the Energy Agent policy, or toggle the agent. |
 | **32–35** | Show the 24-hour chiller or hot-water schedule as a table (**32**, **33**) or graph (**34**, **35**). |
-| **36**, **37** | Format the FAT12 volume or exit the monitor. |
+| **36**, **37** | Request FAT12 format on firmware that supports it, or exit the monitor. |
 
 The monitor waits about five seconds after opening the port. Enter a menu number and press Enter. Use `--timeout` to change the serial read timeout from its one-second default.
 
@@ -101,7 +97,7 @@ The monitor waits about five seconds after opening the port. Enter a menu number
 
 **Menu discrepancy.** In this revision, the displayed temperature labels for **6–10** are shifted. The actual actions for **6**, **7**, **8**, **9**, and **10** are restart, read temperatures, read temperature settings, set chiller limits, and set hot-tank limits, respectively. The hot-tank preset handler is unreachable because both preset handlers use **11**. The active **11** handler opens the chiller presets.
 
-**FAT12 access.** Copy historical files from the mounted USB volume. Use **36** only to format the volume, then type `FORMAT` at the confirmation prompt. Formatting erases existing files.
+**FAT12 access.** Use an external SPI programmer to copy the FAT12 image with this build. See the provisioning and retrieval details in [storage and machine logs](docs/storage-and-logs.md).
 
 ### `gui.py` (desktop GUI)
 
@@ -114,7 +110,7 @@ If the GUI exits without opening a window, check the configured port and confirm
 
 ### IoT module
 
-An external gateway connected to `Serial2` can request machine status and forward JSON telemetry and live text logs to remote services. A gateway with USB host support can also mount the FAT12 volume and copy historical files that are present. UART provides access to the serial stream and commands. Filesystem access goes through USB Mass Storage.
+An external gateway connected to `Serial2` can request machine status and forward JSON telemetry and live text logs to remote services.
 
 In the proposed AquaMesh retrofit, an external gateway handles network connectivity and remote telemetry while the STM32 continues to handle time-sensitive machine control. Gateway firmware and the remote service are outside this repository.
 

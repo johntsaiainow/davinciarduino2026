@@ -105,6 +105,22 @@ String getDateTime()
     return dateTimeString;
 }
 
+uint32_t readEventLogClock(char (&timestamp)[20])
+{
+    struct tm clock;
+    if (!rtc.read(&clock) || clock.tm_year < 100 || clock.tm_year > 199 ||
+        clock.tm_mon < 0 || clock.tm_mon > 11 || clock.tm_mday < 1 ||
+        clock.tm_mday > 31 || clock.tm_hour < 0 || clock.tm_hour > 23 ||
+        clock.tm_min < 0 || clock.tm_min > 59 || clock.tm_sec < 0 || clock.tm_sec > 59) {
+        return 0;
+    }
+    const int year = clock.tm_year + 1900;
+    const int month = clock.tm_mon + 1;
+    snprintf(timestamp, sizeof timestamp, "%04d-%02d-%02dT%02d:%02d:%02d",
+             year, month, clock.tm_mday, clock.tm_hour, clock.tm_min, clock.tm_sec);
+    return year * 10000 + month * 100 + clock.tm_mday;
+}
+
 void setDateTime(int hour, int min, int sec, int mday, int mon, int year, int wday)
 {
     // Write RTC date/time: 13:45:09  31 December 2019  0=Sunday, 2=Tuesday

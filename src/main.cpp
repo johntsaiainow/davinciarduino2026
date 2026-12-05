@@ -3,6 +3,7 @@
 #include <DateTime.h>
 #include <temp_read.h>
 #include <ArduinoJson.h>
+#include "EventLog.h"
 
 // --- Preset command prototypes ---
 void handleBlackTeaCommand(String arg);
@@ -150,6 +151,7 @@ void setup()
   initializePins();
   turnOnAllLeds(false);
   rtcCheck();
+  EventLog::begin();
   lastHotWaterDispenseTimeAddress = eeAddress + sizeof(currentTempConfig);  
   totalDispenseVolumeSinceFilterResetAddress = lastHotWaterDispenseTimeAddress + sizeof(lastHotWaterDispenseTime);
   lastFilterResetTimeAddress = totalDispenseVolumeSinceFilterResetAddress + sizeof(totalDispenseVolumeSinceFilterReset);
@@ -197,6 +199,7 @@ void loop()
   safetyModeCheck();
   checkLastHotWaterDispenseDateTime();
   updateFlowRate();
+  EventLog::service(!isDispensing);
 
   // EEPROM.get(lastFilterResetTimeAddress, lastFilterResetTime);
   //sendLogMessage(lastFilterResetTime);
@@ -2648,6 +2651,7 @@ void sendLogMessage(String msg)
   {
     Serial2.println(msg);
   }
+  EventLog::enqueue(msg);
 }
 
 void stopAndSaveCalibration()
